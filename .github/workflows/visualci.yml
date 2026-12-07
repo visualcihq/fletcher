@@ -1,0 +1,39 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  references:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@v0.9.5
+
+      - name: Render the references
+        run: |
+          pixi run tt update || true
+          mkdir visualci-out
+          for d in edge label node shape flexigrid diagram layer; do
+            find "tests/$d" -path '*/ref/*.png' | while read -r f; do
+              name="${f#tests/}"
+              name="${name/\/ref\//-}"
+              mkdir -p "visualci-out/$(dirname "$name")"
+              cp "$f" "visualci-out/$name"
+            done
+          done
+          find visualci-out -name '*.png' | wc -l
+
+      - name: Send them to VisualCI
+        uses: DocSpring/visualci/clients/github-action@v0.2.35
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
